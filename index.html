@@ -1,0 +1,2776 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entropy Link · 记忆神经元曲线原型</title>
+  <style>
+    /* ==========================================================================
+       视觉变量与动效节奏
+       默认跟随系统深浅色显示；用户手动切换后写入 data-theme 覆盖系统偏好。
+       ========================================================================== */
+    :root {
+      color-scheme: light dark;
+
+      /* 浅色主题：矿纸浅灰底 + 实验台青绿主色 + 陶红故障对比色 */
+      --bg-page: #f3f6f5;
+      --bg-surface: #ffffff;
+      --bg-surface-soft: #eef3f1;
+      --bg-surface-hover: #e5eeeb;
+      --bg-canvas: #fafcfb;
+      --bg-code: #edf3f1;
+      --bg-warn-soft: #fdf5ef;
+      --border-subtle: #d6e0dd;
+      --border-strong: #b4c6c1;
+
+      --text-primary: #172b2a;
+      --text-secondary: #48615e;
+      --text-muted: #667e7a;
+
+      --accent-primary: #1f675f;
+      --accent-primary-soft: rgba(31, 103, 95, 0.12);
+      --accent-primary-ring: rgba(31, 103, 95, 0.34);
+
+      /* 情境专用色：色相与节点核心形状同时区分，兼顾色觉差异 */
+      --ctx-weather: #1d6f67;
+      --ctx-weather-soft: rgba(29, 111, 103, 0.14);
+      --ctx-weather-glow: rgba(29, 111, 103, 0.24);
+
+      --ctx-incident: #b8562b;
+      --ctx-incident-soft: rgba(184, 86, 43, 0.14);
+      --ctx-incident-glow: rgba(184, 86, 43, 0.24);
+
+      --recall-arc: #2c5b8c;
+      --blocked-tone: #9a4b26;
+      --grid-line: rgba(23, 43, 42, 0.09);
+      --grid-axis: rgba(23, 43, 42, 0.26);
+
+      --shadow-card: 0 1px 2px rgba(17, 36, 35, 0.05), 0 8px 24px rgba(17, 36, 35, 0.04);
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --radius-pill: 999px;
+
+      /* 统一动效曲线与节奏：高频点击与聚焦更快，状态过渡平顺可打断 */
+      --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-quick: cubic-bezier(0.2, 0, 0, 1);
+      --dur-fast: 140ms;
+      --dur-mid: 260ms;
+      --dur-slow: 420ms;
+
+      --font-sans: "PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+      --font-mono: "Cascadia Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg-page: #0c1414;
+        --bg-surface: #131f1f;
+        --bg-surface-soft: #1a2a29;
+        --bg-surface-hover: #213534;
+        --bg-canvas: #0f1a1a;
+        --bg-code: #182726;
+        --bg-warn-soft: #261b15;
+        --border-subtle: #243736;
+        --border-strong: #37514f;
+
+        --text-primary: #e7f1ef;
+        --text-secondary: #a4bab6;
+        --text-muted: #7c9793;
+
+        --accent-primary: #4ec8b9;
+        --accent-primary-soft: rgba(78, 200, 185, 0.16);
+        --accent-primary-ring: rgba(78, 200, 185, 0.42);
+
+        --ctx-weather: #4ec8b9;
+        --ctx-weather-soft: rgba(78, 200, 185, 0.16);
+        --ctx-weather-glow: rgba(78, 200, 185, 0.28);
+
+        --ctx-incident: #ec8d5e;
+        --ctx-incident-soft: rgba(236, 141, 94, 0.17);
+        --ctx-incident-glow: rgba(236, 141, 94, 0.30);
+
+        --recall-arc: #7eb2eb;
+        --blocked-tone: #f09e75;
+        --grid-line: rgba(231, 241, 239, 0.08);
+        --grid-axis: rgba(231, 241, 239, 0.24);
+
+        --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg-page: #0c1414;
+      --bg-surface: #131f1f;
+      --bg-surface-soft: #1a2a29;
+      --bg-surface-hover: #213534;
+      --bg-canvas: #0f1a1a;
+      --bg-code: #182726;
+      --bg-warn-soft: #261b15;
+      --border-subtle: #243736;
+      --border-strong: #37514f;
+
+      --text-primary: #e7f1ef;
+      --text-secondary: #a4bab6;
+      --text-muted: #7c9793;
+
+      --accent-primary: #4ec8b9;
+      --accent-primary-soft: rgba(78, 200, 185, 0.16);
+      --accent-primary-ring: rgba(78, 200, 185, 0.42);
+
+      --ctx-weather: #4ec8b9;
+      --ctx-weather-soft: rgba(78, 200, 185, 0.16);
+      --ctx-weather-glow: rgba(78, 200, 185, 0.28);
+
+      --ctx-incident: #ec8d5e;
+      --ctx-incident-soft: rgba(236, 141, 94, 0.17);
+      --ctx-incident-glow: rgba(236, 141, 94, 0.30);
+
+      --recall-arc: #7eb2eb;
+      --blocked-tone: #f09e75;
+      --grid-line: rgba(231, 241, 239, 0.08);
+      --grid-axis: rgba(231, 241, 239, 0.24);
+
+      --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.35);
+    }
+
+    :root[data-theme="light"] {
+      color-scheme: light;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg-page);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.65;
+      font-variant-numeric: tabular-nums;
+      transition: background-color var(--dur-mid) var(--ease-standard), color var(--dur-mid) var(--ease-standard);
+    }
+
+    button, input {
+      font: inherit;
+      color: inherit;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* 页面容器 */
+    .app-shell {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 20px 24px 36px;
+    }
+
+    /* 顶栏 */
+    .top-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px 20px;
+      margin-bottom: 16px;
+    }
+
+    .brand-block {
+      min-width: 0;
+    }
+
+    .brand-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: clamp(20px, 2.3vw, 26px);
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      line-height: 1.3;
+    }
+
+    .sample-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-warn-soft);
+      border: 1px solid color-mix(in srgb, var(--blocked-tone) 32%, transparent);
+      color: var(--blocked-tone);
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    .sample-badge::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .brand-subtitle {
+      margin: 4px 0 0;
+      color: var(--text-secondary);
+      font-size: 14px;
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* 统一按钮与筛选胶囊 */
+    .action-btn,
+    .filter-pill,
+    .zoom-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+      user-select: none;
+      transition:
+        transform var(--dur-fast) var(--ease-quick),
+        background-color var(--dur-fast) var(--ease-quick),
+        border-color var(--dur-fast) var(--ease-quick),
+        color var(--dur-fast) var(--ease-quick),
+        opacity var(--dur-fast) var(--ease-quick);
+    }
+
+    .action-btn {
+      padding: 7px 13px;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .action-btn:hover,
+    .filter-pill:hover,
+    .zoom-btn:hover {
+      background: var(--bg-surface-hover);
+      border-color: var(--border-strong);
+    }
+
+    .action-btn:active,
+    .filter-pill:active,
+    .zoom-btn:active {
+      transform: scale(0.97);
+    }
+
+    .action-btn:focus-visible,
+    .filter-pill:focus-visible,
+    .zoom-btn:focus-visible,
+    .recall-item:focus-visible {
+      outline: 2px solid var(--accent-primary);
+      outline-offset: 2px;
+    }
+
+    .action-btn[disabled] {
+      opacity: 0.48;
+      cursor: default;
+      transform: none;
+    }
+
+    /* 筛选条 */
+    .filter-panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      padding: 14px 16px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 14px;
+    }
+
+    .filter-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .filter-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-right: 2px;
+      white-space: nowrap;
+    }
+
+    .filter-pill {
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 500;
+      background: var(--bg-surface-soft);
+      border-color: transparent;
+    }
+
+    .filter-pill .pill-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .filter-pill .pill-dot--incident {
+      border-radius: 2px;
+      transform: rotate(45deg);
+    }
+
+    .filter-pill .pill-count {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+    }
+
+    .filter-pill[aria-pressed="true"] {
+      background: var(--accent-primary);
+      color: #ffffff;
+      border-color: var(--accent-primary);
+    }
+
+    .filter-pill[aria-pressed="true"] .pill-count {
+      color: rgba(255, 255, 255, 0.88);
+    }
+
+    .filter-pill[data-context="天气闲聊"][aria-pressed="true"] {
+      background: var(--ctx-weather);
+      border-color: var(--ctx-weather);
+      color: #0b1817;
+    }
+
+    :root:not([data-theme="dark"]) .filter-pill[data-context="天气闲聊"][aria-pressed="true"],
+    :root:not([data-theme="dark"]) .filter-pill[data-context="故障调查"][aria-pressed="true"] {
+      color: #ffffff;
+    }
+
+    .filter-pill[data-context="故障调查"][aria-pressed="true"] {
+      background: var(--ctx-incident);
+      border-color: var(--ctx-incident);
+      color: #1f0e06;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) .filter-pill[aria-pressed="true"] {
+        color: #091514;
+      }
+      :root:not([data-theme="light"]) .filter-pill[aria-pressed="true"] .pill-count {
+        color: rgba(9, 21, 20, 0.8);
+      }
+    }
+
+    :root[data-theme="dark"] .filter-pill[aria-pressed="true"] {
+      color: #091514;
+    }
+
+    :root[data-theme="dark"] .filter-pill[aria-pressed="true"] .pill-count {
+      color: rgba(9, 21, 20, 0.8);
+    }
+
+    .filter-pill--blocked {
+      background: var(--bg-warn-soft);
+      color: var(--blocked-tone);
+      border: 1px solid color-mix(in srgb, var(--blocked-tone) 30%, transparent);
+    }
+
+    .filter-pill--blocked[aria-pressed="true"] {
+      background: var(--blocked-tone);
+      color: #ffffff;
+      border-color: var(--blocked-tone);
+    }
+
+    /* 无来源拦截抽屉 */
+    .excluded-drawer {
+      border-top: 1px dashed var(--border-subtle);
+      padding-top: 12px;
+      display: grid;
+      gap: 8px;
+      animation: fadeSlideIn var(--dur-mid) var(--ease-standard);
+    }
+
+    .excluded-drawer[hidden] {
+      display: none;
+    }
+
+    .excluded-drawer__title {
+      margin: 0;
+      font-size: 13px;
+      color: var(--blocked-tone);
+      font-weight: 600;
+    }
+
+    .excluded-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 10px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .excluded-card {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-warn-soft);
+      border: 1px solid color-mix(in srgb, var(--blocked-tone) 24%, transparent);
+      font-size: 13px;
+    }
+
+    .excluded-card__meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      margin-bottom: 4px;
+      font-size: 12px;
+      color: var(--blocked-tone);
+      font-weight: 600;
+    }
+
+    .excluded-card__summary {
+      margin: 0;
+      color: var(--text-primary);
+    }
+
+    /* 主工作区：桌面双栏，窄窗与手机单栏 */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.48fr) minmax(320px, 0.92fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .stage-card,
+    .inspector-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+    }
+
+    /* 画布顶部 */
+    .stage-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 14px 16px 12px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .stage-title-group {
+      min-width: 0;
+    }
+
+    .stage-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .stage-status {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .zoom-toolbar {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-surface-soft);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .zoom-btn {
+      min-width: 30px;
+      height: 28px;
+      padding: 0 9px;
+      font-size: 12px;
+      font-family: var(--font-mono);
+      border-color: transparent;
+      background: transparent;
+    }
+
+    .zoom-readout {
+      min-width: 44px;
+      text-align: center;
+      font-size: 12px;
+      font-family: var(--font-mono);
+      color: var(--text-secondary);
+    }
+
+    /* SVG 神经元画布容器 */
+    .canvas-viewport {
+      position: relative;
+      background:
+        radial-gradient(circle at 18% 18%, var(--ctx-weather-soft), transparent 46%),
+        radial-gradient(circle at 82% 24%, var(--ctx-incident-soft), transparent 44%),
+        var(--bg-canvas);
+      overflow: hidden;
+      touch-action: pan-y;
+    }
+
+    .canvas-viewport.is-pannable {
+      cursor: grab;
+      touch-action: none;
+    }
+
+    .canvas-viewport.is-dragging {
+      cursor: grabbing;
+    }
+
+    .neuron-svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 820 / 430;
+      user-select: none;
+      outline: none;
+    }
+
+    .svg-scene {
+      transform-origin: 410px 215px;
+      transition: transform var(--dur-mid) var(--ease-standard);
+    }
+
+    .canvas-viewport.is-dragging .svg-scene {
+      transition: none;
+    }
+
+    .axis-grid {
+      stroke: var(--grid-line);
+      stroke-width: 1;
+      stroke-dasharray: 4 5;
+    }
+
+    .axis-line {
+      stroke: var(--grid-axis);
+      stroke-width: 1.2;
+    }
+
+    .axis-tick-text {
+      fill: var(--text-muted);
+      font-size: 11px;
+      font-family: var(--font-mono);
+    }
+
+    .axis-caption {
+      fill: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    /* 记忆曲线路径 */
+    .curve-glow {
+      fill: none;
+      stroke-width: 9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      opacity: 0.2;
+      transition: opacity var(--dur-mid) var(--ease-standard);
+    }
+
+    .curve-line {
+      fill: none;
+      stroke-width: 2.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: opacity var(--dur-mid) var(--ease-standard), stroke-width var(--dur-mid) var(--ease-standard);
+    }
+
+    .curve-group.is-dimmed .curve-line {
+      opacity: 0.28;
+    }
+
+    .curve-group.is-dimmed .curve-glow {
+      opacity: 0.05;
+    }
+
+    /* 同线索召回虚线弧 */
+    .recall-arc {
+      fill: none;
+      stroke: var(--recall-arc);
+      stroke-width: 1.8;
+      stroke-dasharray: 5 5;
+      stroke-linecap: round;
+      opacity: 0.85;
+      pointer-events: none;
+    }
+
+    /* 神经元节点 */
+    .neuron-node {
+      cursor: pointer;
+      outline: none;
+      transition: opacity var(--dur-mid) var(--ease-standard);
+    }
+
+    .neuron-node.is-dimmed {
+      opacity: 0.45;
+    }
+
+    .neuron-node:hover,
+    .neuron-node:focus-visible,
+    .neuron-node.is-selected {
+      opacity: 1;
+    }
+
+    .node-hit-area {
+      fill: transparent;
+    }
+
+    .node-visual {
+      transition: transform var(--dur-fast) var(--ease-standard);
+    }
+
+    .neuron-node:hover .node-visual {
+      transform: scale(1.12);
+    }
+
+    .neuron-node:active .node-visual {
+      transform: scale(0.95);
+    }
+
+    .neuron-node.is-selected .node-visual {
+      transform: scale(1.16);
+    }
+
+    .node-focus-ring {
+      fill: none;
+      stroke: var(--accent-primary);
+      stroke-width: 2.5;
+      opacity: 0;
+      transition: opacity var(--dur-fast) var(--ease-quick);
+    }
+
+    .neuron-node:focus-visible .node-focus-ring {
+      opacity: 1;
+    }
+
+    .node-halo {
+      opacity: 0.18;
+      transition: opacity var(--dur-mid) var(--ease-standard), transform var(--dur-mid) var(--ease-standard);
+    }
+
+    .neuron-node.is-selected .node-halo {
+      opacity: 0.34;
+    }
+
+    .node-outer {
+      fill: var(--bg-canvas);
+      stroke-width: 2.6;
+      transition: stroke-width var(--dur-fast) var(--ease-quick);
+    }
+
+    .neuron-node.is-selected .node-outer {
+      stroke-width: 3.2;
+    }
+
+    .node-label-bg {
+      fill: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+      stroke: var(--border-subtle);
+      stroke-width: 1;
+      transition: stroke var(--dur-fast) var(--ease-quick), fill var(--dur-fast) var(--ease-quick);
+    }
+
+    .neuron-node.is-selected .node-label-bg {
+      stroke: var(--accent-primary);
+      fill: var(--bg-surface);
+    }
+
+    .node-label-title {
+      fill: var(--text-primary);
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+
+    .node-label-sub {
+      fill: var(--text-muted);
+      font-size: 10.5px;
+      font-family: var(--font-mono);
+    }
+
+    .rank-badge-bg {
+      fill: var(--recall-arc);
+    }
+
+    .rank-badge-text {
+      fill: #ffffff;
+      font-size: 10px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+    }
+
+    /* 空状态提示 */
+    .canvas-empty {
+      padding: 44px 20px;
+      text-align: center;
+      color: var(--text-secondary);
+    }
+
+    .canvas-empty[hidden] {
+      display: none;
+    }
+
+    /* 图例、键盘提示与曲线说明 */
+    .stage-footer {
+      border-top: 1px solid var(--border-subtle);
+      padding: 14px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .legend-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 18px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .legend-line {
+      width: 20px;
+      height: 3px;
+      border-radius: 3px;
+    }
+
+    .legend-line--dashed {
+      height: 0;
+      border-top: 2px dashed var(--recall-arc);
+    }
+
+    .kbd-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 14px;
+      padding: 9px 12px;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface-soft);
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .kbd-hint {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-primary);
+      line-height: 1.5;
+    }
+
+    .meaning-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .meaning-box {
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface-soft);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .meaning-box h3 {
+      margin: 0 0 4px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .meaning-box p {
+      margin: 0;
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: var(--text-secondary);
+    }
+
+    /* 右侧来源详情检查器 */
+    .inspector-card {
+      padding: 16px 18px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .inspector-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .inspector-heading {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .inspector-badges {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tag-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--bg-surface-soft);
+      color: var(--text-primary);
+    }
+
+    .tag-chip--id {
+      font-family: var(--font-mono);
+    }
+
+    .tag-chip--weather {
+      background: var(--ctx-weather-soft);
+      color: var(--ctx-weather);
+    }
+
+    .tag-chip--incident {
+      background: var(--ctx-incident-soft);
+      color: var(--ctx-incident);
+    }
+
+    .quote-card {
+      margin: 0;
+      padding: 13px 14px;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface-soft);
+      border-left: 4px solid var(--accent-primary);
+      animation: fadeSlideIn var(--dur-mid) var(--ease-standard);
+    }
+
+    .quote-card__text {
+      margin: 0;
+      font-size: 15.5px;
+      font-weight: 600;
+      line-height: 1.6;
+      color: var(--text-primary);
+    }
+
+    .quote-card__note {
+      margin: 6px 0 0;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    /* 唤醒度读数区 */
+    .arousal-block {
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-canvas);
+    }
+
+    .arousal-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .arousal-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .arousal-value-wrap {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .arousal-number {
+      font-family: var(--font-mono);
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1;
+      color: var(--text-primary);
+    }
+
+    .arousal-level {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .arousal-meter {
+      height: 8px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-surface-soft);
+      overflow: hidden;
+    }
+
+    .arousal-meter__fill {
+      height: 100%;
+      width: 0%;
+      border-radius: var(--radius-pill);
+      background: var(--accent-primary);
+      transition: width var(--dur-mid) var(--ease-standard), background-color var(--dur-mid) var(--ease-standard);
+    }
+
+    .arousal-hint {
+      margin: 8px 0 0;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    /* 来源详情元数据 */
+    .source-section-title {
+      margin: 0 0 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    .source-grid {
+      margin: 0;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .source-field {
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-surface-soft);
+      min-width: 0;
+    }
+
+    .source-field--wide {
+      grid-column: 1 / -1;
+    }
+
+    .source-field dt {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+
+    .source-field dd {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+      word-break: break-word;
+    }
+
+    .source-path {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+    }
+
+    .boundary-note {
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--bg-warn-soft);
+      border: 1px solid color-mix(in srgb, var(--blocked-tone) 24%, transparent);
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: var(--text-primary);
+    }
+
+    .boundary-note strong {
+      color: var(--blocked-tone);
+    }
+
+    /* 同线索召回列表 */
+    .recall-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .recall-item {
+      width: 100%;
+      text-align: left;
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      cursor: pointer;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 4px 10px;
+      align-items: center;
+      transition:
+        transform var(--dur-fast) var(--ease-quick),
+        background-color var(--dur-fast) var(--ease-quick),
+        border-color var(--dur-fast) var(--ease-quick);
+    }
+
+    .recall-item:hover {
+      background: var(--bg-surface-hover);
+      border-color: var(--border-strong);
+    }
+
+    .recall-item:active {
+      transform: scale(0.99);
+    }
+
+    .recall-item.is-current {
+      background: var(--accent-primary-soft);
+      border-color: var(--accent-primary);
+    }
+
+    .recall-rank {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--recall-arc);
+    }
+
+    .recall-main {
+      min-width: 0;
+    }
+
+    .recall-summary {
+      display: block;
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--text-primary);
+    }
+
+    .recall-source {
+      display: block;
+      font-size: 11.5px;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .recall-score {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+
+    @keyframes fadeSlideIn {
+      from {
+        opacity: 0;
+        transform: translateY(4px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    /* 响应式：窄窗与手机 */
+    @media (max-width: 980px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+
+      .meaning-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .app-shell {
+        padding: 14px 12px 28px;
+      }
+
+      .filter-panel,
+      .stage-header,
+      .stage-footer,
+      .inspector-card {
+        padding-left: 12px;
+        padding-right: 12px;
+      }
+
+      .source-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .neuron-svg {
+        aspect-ratio: 820 / 470;
+      }
+    }
+
+    /* 严格遵循系统的减少动态效果设置 */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-header">
+      <div class="brand-block">
+        <div class="brand-row">
+          <h1 class="brand-title">Entropy Link · Life 记忆神经元曲线</h1>
+          <span class="sample-badge" title="所有记录均来自仓库虚构教学示例">虚构示例数据 · 10 条样例</span>
+        </div>
+        <p class="brand-subtitle">
+          观察有来源的情境记忆如何按日期串联曲线、按唤醒度排列同线索召回，并直接核对原始来源。
+        </p>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="action-btn" id="resetViewBtn" aria-label="重置筛选与缩放">重置视图</button>
+        <button type="button" class="action-btn" id="themeToggleBtn" aria-pressed="false" aria-label="切换深浅色主题">切换深色</button>
+      </div>
+    </header>
+
+    <section class="filter-panel" aria-label="情境与线索筛选">
+      <div class="filter-row">
+        <div class="filter-group" id="contextFilterGroup" role="group" aria-label="按情境筛选">
+          <span class="filter-label">情境筛选</span>
+        </div>
+        <button type="button" class="filter-pill filter-pill--blocked" id="toggleExcludedBtn" aria-expanded="false" aria-pressed="false">
+          已拦截无来源 <span class="pill-count" id="excludedCountText">2</span>
+        </button>
+      </div>
+      <div class="filter-row">
+        <div class="filter-group" id="cueFilterGroup" role="group" aria-label="按线索筛选">
+          <span class="filter-label">线索筛选</span>
+        </div>
+      </div>
+      <div class="excluded-drawer" id="excludedDrawer" hidden>
+        <p class="excluded-drawer__title">以下示例因缺少可追溯来源，已被 Life 召回规则拦截，不进入神经元曲线：</p>
+        <ul class="excluded-list" id="excludedList"></ul>
+      </div>
+    </section>
+
+    <main class="workspace">
+      <section class="stage-card" aria-labelledby="stageTitle">
+        <div class="stage-header">
+          <div class="stage-title-group">
+            <h2 class="stage-title" id="stageTitle">记忆神经元曲线点</h2>
+            <p class="stage-status" id="stageStatusText">正在加载示例记忆……</p>
+          </div>
+          <div class="zoom-toolbar" role="group" aria-label="画布缩放控制">
+            <button type="button" class="zoom-btn" id="zoomOutBtn" aria-label="缩小画布">−</button>
+            <span class="zoom-readout" id="zoomReadout">100%</span>
+            <button type="button" class="zoom-btn" id="zoomInBtn" aria-label="放大画布">＋</button>
+            <button type="button" class="zoom-btn" id="zoomFitBtn" aria-label="恢复默认视图">适配</button>
+          </div>
+        </div>
+
+        <div class="canvas-viewport" id="canvasViewport">
+          <svg
+            id="neuronCanvas"
+            class="neuron-svg"
+            viewBox="0 0 820 430"
+            role="listbox"
+            aria-label="记忆神经元曲线节点，可使用方向键或 Tab 选择节点"
+          ></svg>
+          <div class="canvas-empty" id="canvasEmpty" hidden>
+            当前筛选条件下没有带可追溯来源的记忆节点。请切换情境或清除线索筛选。
+          </div>
+        </div>
+
+        <div class="stage-footer">
+          <div class="legend-bar" aria-label="图例说明">
+            <span class="legend-item">
+              <span class="legend-line" style="background: var(--ctx-weather);"></span>
+              天气闲聊曲线（圆形核心）
+            </span>
+            <span class="legend-item">
+              <span class="legend-line" style="background: var(--ctx-incident);"></span>
+              故障调查曲线（菱形核心）
+            </span>
+            <span class="legend-item">
+              <span class="legend-line legend-line--dashed"></span>
+              同情境同线索召回顺序（#1 优先）
+            </span>
+            <span class="legend-item">点径越大＝录入唤醒度越高</span>
+          </div>
+
+          <div class="kbd-bar" aria-label="键盘操作提示">
+            <span class="kbd-hint"><kbd>Tab</kbd> 进入节点</span>
+            <span class="kbd-hint"><kbd>←</kbd><kbd>→</kbd> 按时间切换</span>
+            <span class="kbd-hint"><kbd>↑</kbd><kbd>↓</kbd> 按唤醒度切换</span>
+            <span class="kbd-hint"><kbd>Home</kbd><kbd>End</kbd> 首尾节点</span>
+            <span class="kbd-hint"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 切换情境</span>
+            <span class="kbd-hint"><kbd>Esc</kbd> 撤销筛选</span>
+          </div>
+
+          <div class="meaning-grid" aria-label="示例数据与曲线含义">
+            <div class="meaning-box">
+              <h3>示例数据边界</h3>
+              <p>全部 8 条可召回记忆与 2 条无来源传言均为虚构示例，对应项目 <code>cmd/entropy-link/life.go</code>，不代表真实用户记录或线上成绩。</p>
+            </div>
+            <div class="meaning-box">
+              <h3>曲线与坐标含义</h3>
+              <p>横轴为来源标注的记录日期，纵轴为录入唤醒度（0.00–1.00）。实线按时间串联同一情境的经历轨迹，虚线标出同线索召回位次。</p>
+            </div>
+            <div class="meaning-box">
+              <h3>唤醒度不等于结论</h3>
+              <p>唤醒度只决定同情境、同线索候选的展示顺序，不代表事实可信度。定位原因时仍需核对来源出处与当下证据。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="inspector-card" id="sourceInspector" aria-labelledby="inspectorHeading" aria-live="polite">
+        <div class="inspector-top">
+          <h2 class="inspector-heading" id="inspectorHeading">来源与召回详情</h2>
+          <div class="inspector-badges" id="inspectorBadges"></div>
+        </div>
+
+        <blockquote class="quote-card" id="episodeQuoteCard">
+          <p class="quote-card__text" id="episodeSummaryText">请选择左侧任意记忆神经元节点。</p>
+          <p class="quote-card__note">保留录入原话，系统不改写摘要，也不从正文反推来源。</p>
+        </blockquote>
+
+        <div class="arousal-block">
+          <div class="arousal-head">
+            <span class="arousal-title">录入唤醒度（Arousal）</span>
+            <span class="arousal-value-wrap">
+              <span class="arousal-number" id="arousalNumber">0.00</span>
+              <span class="arousal-level" id="arousalLevelText">—</span>
+            </span>
+          </div>
+          <div class="arousal-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="arousalProgressBar">
+            <div class="arousal-meter__fill" id="arousalMeterFill"></div>
+          </div>
+          <p class="arousal-hint" id="arousalHintText">唤醒度仅用于排列同一情境、同一线索下的候选先后。</p>
+        </div>
+
+        <div>
+          <h3 class="source-section-title">可追溯来源</h3>
+          <dl class="source-grid" id="sourceDetailGrid"></dl>
+        </div>
+
+        <div class="boundary-note" id="boundaryNoteBox"></div>
+
+        <div>
+          <h3 class="source-section-title" id="recallGroupHeading">同情境同线索召回序列</h3>
+          <ul class="recall-list" id="sameCueRecallList"></ul>
+        </div>
+      </aside>
+    </main>
+
+    <div class="sr-only" id="liveAnnouncer" role="status" aria-live="polite" aria-atomic="true"></div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const SVG_NS = "http://www.w3.org/2000/svg";
+      const ALL_CONTEXT = "全部情境";
+      const ALL_CUE = "全部线索";
+      const CONTEXT_ORDER = ["天气闲聊", "故障调查"];
+
+      /* 曲线画布坐标系常量：横轴映射记录日期，纵轴映射唤醒度（0.00–1.00） */
+      const VIEWPORT = {
+        width: 820,
+        height: 430,
+        padLeft: 66,
+        padRight: 44,
+        padTop: 42,
+        padBottom: 56
+      };
+
+      const MIN_ZOOM = 0.85;
+      const MAX_ZOOM = 2.2;
+      const ZOOM_STEP = 0.25;
+
+      /* 应用状态：记录当前筛选、选中节点、缩放平移与无来源抽屉展开态 */
+      const appState = {
+        episodes: createSampleEpisodes(),
+        contextFilter: ALL_CONTEXT,
+        cueFilter: ALL_CUE,
+        selectedEpisodeId: "w-01",
+        showExcludedDrawer: false,
+        zoom: 1,
+        panX: 0,
+        panY: 0,
+        renderedArousal: 0,
+        arousalAnimFrame: null
+      };
+
+      const dom = {
+        contextFilterGroup: document.getElementById("contextFilterGroup"),
+        cueFilterGroup: document.getElementById("cueFilterGroup"),
+        toggleExcludedBtn: document.getElementById("toggleExcludedBtn"),
+        excludedCountText: document.getElementById("excludedCountText"),
+        excludedDrawer: document.getElementById("excludedDrawer"),
+        excludedList: document.getElementById("excludedList"),
+        stageStatusText: document.getElementById("stageStatusText"),
+        canvasViewport: document.getElementById("canvasViewport"),
+        neuronCanvas: document.getElementById("neuronCanvas"),
+        canvasEmpty: document.getElementById("canvasEmpty"),
+        inspectorBadges: document.getElementById("inspectorBadges"),
+        episodeQuoteCard: document.getElementById("episodeQuoteCard"),
+        episodeSummaryText: document.getElementById("episodeSummaryText"),
+        arousalNumber: document.getElementById("arousalNumber"),
+        arousalLevelText: document.getElementById("arousalLevelText"),
+        arousalProgressBar: document.getElementById("arousalProgressBar"),
+        arousalMeterFill: document.getElementById("arousalMeterFill"),
+        arousalHintText: document.getElementById("arousalHintText"),
+        sourceDetailGrid: document.getElementById("sourceDetailGrid"),
+        boundaryNoteBox: document.getElementById("boundaryNoteBox"),
+        recallGroupHeading: document.getElementById("recallGroupHeading"),
+        sameCueRecallList: document.getElementById("sameCueRecallList"),
+        zoomOutBtn: document.getElementById("zoomOutBtn"),
+        zoomInBtn: document.getElementById("zoomInBtn"),
+        zoomFitBtn: document.getElementById("zoomFitBtn"),
+        zoomReadout: document.getElementById("zoomReadout"),
+        resetViewBtn: document.getElementById("resetViewBtn"),
+        themeToggleBtn: document.getElementById("themeToggleBtn"),
+        liveAnnouncer: document.getElementById("liveAnnouncer")
+      };
+
+      /**
+       * 创建虚构示例记忆集合，与仓库 cmd/entropy-link/life.go 中的样例保持一致。
+       * 包含 8 条带可追溯来源的记忆节点与 2 条故意缺少来源的对照传言。
+       */
+      function createSampleEpisodes() {
+        return [
+          {
+            id: "w-01",
+            order: 1,
+            context: "天气闲聊",
+            cue: "下雨",
+            summary: "上次暴雨没带伞被困在地铁口两个小时，浑身湿透还着凉感冒了",
+            source: "生活日记/2026-06-15",
+            sourceKind: "个人生活日记",
+            recordedAt: "2026-06-15",
+            arousal: 0.90,
+            boundaryNote: "在「天气闲聊／下雨」组内唤醒度最高，回忆时会最先浮现，但个人痛感不等于今天的降雨概率。"
+          },
+          {
+            id: "w-02",
+            order: 2,
+            context: "天气闲聊",
+            cue: "下雨",
+            summary: "听着窗外淅淅沥沥的雨声，泡了杯红茶看书，感觉很平静放松",
+            source: "个人随笔/2026-07-02",
+            sourceKind: "个人随笔",
+            recordedAt: "2026-07-02",
+            arousal: 0.50,
+            boundaryNote: "同为「下雨」线索，平静体验的唤醒度低于淋雨受困，因此在同组召回中排在第二位。"
+          },
+          {
+            id: "w-03",
+            order: 3,
+            context: "天气闲聊",
+            cue: "下雨",
+            summary: "市气象台发布降雨概率为 60%，建议外出携带折叠雨具",
+            source: "气象日报/2026-07-10",
+            sourceKind: "客观气象播报",
+            recordedAt: "2026-07-10",
+            arousal: 0.20,
+            boundaryNote: "客观气象播报的唤醒度较低，排在强烈个人经历之后；真正决策是否带伞时应优先核对来源类别。"
+          },
+          {
+            id: "w-04",
+            order: 4,
+            context: "天气闲聊",
+            cue: "降温",
+            summary: "冷空气过境气温骤降 8 度，提醒添加外套防寒",
+            source: "生活贴士/2026-10-23",
+            sourceKind: "日常提醒记录",
+            recordedAt: "2026-10-23",
+            arousal: 0.40,
+            boundaryNote: "属于同一情境下的不同线索「降温」；精确线索召回不会把「下雨」的记忆混入此处。"
+          },
+          {
+            id: "w-05",
+            order: 5,
+            context: "天气闲聊",
+            cue: "下雨",
+            summary: "传闻有人在暴雨天看见了罕见的双彩虹",
+            source: "",
+            sourceKind: "来源缺失",
+            recordedAt: "2026-08-14",
+            arousal: 0.95,
+            boundaryNote: "缺少可追溯来源，即使唤醒度高达 0.95，也会在召回阶段被直接剔除。"
+          },
+          {
+            id: "inc-01",
+            order: 6,
+            context: "故障调查",
+            cue: "连接超时",
+            summary: "业务群里多个核心客户负责人强烈质问服务稳定性并要求赔偿",
+            source: "现场值班沟通记录/2026-09-18",
+            sourceKind: "值班沟通记录",
+            recordedAt: "2026-09-18",
+            arousal: 0.90,
+            boundaryNote: "客户质问的唤醒度最高，会排在同组最前；判断本次故障原因仍需核对本次调查的日志与监控证据。"
+          },
+          {
+            id: "inc-02",
+            order: 7,
+            context: "故障调查",
+            cue: "连接超时",
+            summary: "从库连接池占满 200 上限，慢查询阻塞了应用节点心跳检测",
+            source: "DBA 巡检报告/2026-10-05",
+            sourceKind: "数据库巡检报告",
+            recordedAt: "2026-10-05",
+            arousal: 0.60,
+            boundaryNote: "来自 DBA 巡检的技术记录，唤醒度居中；可作为连接超时排查的直接历史参考来源。"
+          },
+          {
+            id: "inc-03",
+            order: 8,
+            context: "故障调查",
+            cue: "连接超时",
+            summary: "核心交换机 4 号上联光模块温度达 78 度导致链路严重丢包",
+            source: "机房硬件监控日志/2026-09-12",
+            sourceKind: "机房硬件监控日志",
+            recordedAt: "2026-09-12",
+            arousal: 0.30,
+            boundaryNote: "硬指标日志的唤醒度最低，容易被高情绪记录压到后排；展示原始来源能避免遗漏关键硬件线索。"
+          },
+          {
+            id: "inc-04",
+            order: 9,
+            context: "故障调查",
+            cue: "服务降级",
+            summary: "下游支付网关延迟达 3 秒，网关熔断器自动触发降级旁路",
+            source: "网关审计记录/2026-11-01",
+            sourceKind: "网关审计记录",
+            recordedAt: "2026-11-01",
+            arousal: 0.70,
+            boundaryNote: "同属「故障调查」情境，但线索为「服务降级」，不会与「连接超时」混淆排序。"
+          },
+          {
+            id: "inc-05",
+            order: 10,
+            context: "故障调查",
+            cue: "连接超时",
+            summary: "无实据传言称上游机房遭受大范围恶意物理断网",
+            source: "",
+            sourceKind: "来源缺失",
+            recordedAt: "2026-10-12",
+            arousal: 0.99,
+            boundaryNote: "无来源传言虽有最高唤醒度 0.99，但来源字段为空，已被召回规则安全拦截。"
+          }
+        ];
+      }
+
+      /**
+       * 对齐 internal/lab/memory.go 中的 RecallEpisodes 规则：
+       * 先确认来源非空，再按情境与线索筛选；在副本中按唤醒度降序、录入顺序稳定排列。
+       */
+      function recallEpisodes(episodes, contextFilter, cueFilter) {
+        const hits = episodes.filter(function (episode) {
+          if (!episode.source || episode.source.trim() === "") {
+            return false;
+          }
+          if (contextFilter && contextFilter !== ALL_CONTEXT && episode.context !== contextFilter) {
+            return false;
+          }
+          if (cueFilter && cueFilter !== ALL_CUE && episode.cue !== cueFilter) {
+            return false;
+          }
+          return true;
+        });
+
+        return hits.slice().sort(function (a, b) {
+          if (b.arousal !== a.arousal) {
+            return b.arousal - a.arousal;
+          }
+          return a.order - b.order;
+        });
+      }
+
+      /**
+       * 收集当前筛选下因缺少来源而被拦截的示例记录，供用户展开核验。
+       */
+      function collectExcludedEpisodes(episodes, contextFilter, cueFilter) {
+        return episodes.filter(function (episode) {
+          if (episode.source && episode.source.trim() !== "") {
+            return false;
+          }
+          if (contextFilter && contextFilter !== ALL_CONTEXT && episode.context !== contextFilter) {
+            return false;
+          }
+          if (cueFilter && cueFilter !== ALL_CUE && episode.cue !== cueFilter) {
+            return false;
+          }
+          return true;
+        });
+      }
+
+      /**
+       * 将 YYYY-MM-DD 日期转为统一时间戳（毫秒），保证不同时区下横轴位置一致。
+       */
+      function parseEpisodeTimestamp(dateText) {
+        const parts = dateText.split("-").map(Number);
+        return Date.UTC(parts[0], parts[1] - 1, parts[2]);
+      }
+
+      /**
+       * 计算画布中每个记忆节点的坐标与每条情境曲线的平滑贝塞尔路径。
+       * 横轴始终使用全部有来源示例的日期跨度，避免切换筛选时坐标系剧烈跳动。
+       */
+      function buildNeuronCurveLayout(visibleEpisodes, allSourcedEpisodes) {
+        const plotWidth = VIEWPORT.width - VIEWPORT.padLeft - VIEWPORT.padRight;
+        const plotHeight = VIEWPORT.height - VIEWPORT.padTop - VIEWPORT.padBottom;
+
+        const minDateMs = parseEpisodeTimestamp("2026-06-05");
+        const maxDateMs = parseEpisodeTimestamp("2026-11-12");
+        const timeSpan = maxDateMs - minDateMs;
+
+        function mapTimeToX(dateText) {
+          const ratio = (parseEpisodeTimestamp(dateText) - minDateMs) / timeSpan;
+          return VIEWPORT.padLeft + ratio * plotWidth;
+        }
+
+        function mapArousalToY(arousal) {
+          return VIEWPORT.padTop + (1 - arousal) * plotHeight;
+        }
+
+        /* 按记录时间从早到晚排序，作为键盘左右键与神经元曲线串联的顺序 */
+        const chronologicalNodes = visibleEpisodes
+          .slice()
+          .sort(function (a, b) {
+            const diff = parseEpisodeTimestamp(a.recordedAt) - parseEpisodeTimestamp(b.recordedAt);
+            return diff !== 0 ? diff : a.order - b.order;
+          })
+          .map(function (episode) {
+            const x = Number(mapTimeToX(episode.recordedAt).toFixed(1));
+            const y = Number(mapArousalToY(episode.arousal).toFixed(1));
+            const radius = Number((6.4 + episode.arousal * 6.2).toFixed(1));
+            return {
+              episode: episode,
+              x: x,
+              y: y,
+              radius: radius,
+              labelPlacement: resolveNodeLabelPlacement(x, y, episode.arousal)
+            };
+          });
+
+        /* 逐个情境生成平滑时间轨迹曲线 */
+        const curves = [];
+        CONTEXT_ORDER.forEach(function (contextName) {
+          const contextNodes = chronologicalNodes.filter(function (node) {
+            return node.episode.context === contextName;
+          });
+          if (contextNodes.length >= 2) {
+            curves.push({
+              context: contextName,
+              path: buildSmoothBezierPath(contextNodes),
+              nodes: contextNodes
+            });
+          }
+        });
+
+        /* 生成固定的月份刻度，确保横轴读数直观 */
+        const monthTicks = [
+          { label: "2026-06", date: "2026-06-15" },
+          { label: "2026-07", date: "2026-07-15" },
+          { label: "2026-08", date: "2026-08-15" },
+          { label: "2026-09", date: "2026-09-15" },
+          { label: "2026-10", date: "2026-10-15" },
+          { label: "2026-11", date: "2026-11-01" }
+        ].map(function (tick) {
+          return {
+            label: tick.label,
+            x: Number(mapTimeToX(tick.date).toFixed(1))
+          };
+        });
+
+        const arousalTicks = [0, 0.25, 0.5, 0.75, 1].map(function (value) {
+          return {
+            label: value.toFixed(2),
+            y: Number(mapArousalToY(value).toFixed(1))
+          };
+        });
+
+        return {
+          nodes: chronologicalNodes,
+          curves: curves,
+          monthTicks: monthTicks,
+          arousalTicks: arousalTicks,
+          totalSourcedCount: allSourcedEpisodes.length
+        };
+      }
+
+      /**
+       * 按中英文字符宽估算标签底框宽度，避免中文线索名在底框内显得拥挤。
+       */
+      function estimateLabelWidth(text) {
+        let width = 18;
+        for (let i = 0; i < text.length; i++) {
+          width += text.charCodeAt(i) > 255 ? 12 : 6.8;
+        }
+        return Math.max(82, Math.ceil(width));
+      }
+
+      /**
+       * 根据节点在画布中的位置决定标签方位，避免边缘裁切或压住坐标轴。
+       */
+      function resolveNodeLabelPlacement(x, y, arousal) {
+        const nearRightEdge = x > VIEWPORT.width - 155;
+        const nearTop = arousal >= 0.84;
+        const nearBottom = arousal <= 0.26;
+
+        if (nearRightEdge) {
+          return { dx: -16, dy: nearTop ? 28 : -22, anchor: "end" };
+        }
+        if (nearTop) {
+          return { dx: 0, dy: 30, anchor: "middle" };
+        }
+        if (nearBottom) {
+          return { dx: 0, dy: -28, anchor: "middle" };
+        }
+        return { dx: 0, dy: -26, anchor: "middle" };
+      }
+
+      /**
+       * 使用单调水平切线的三次贝塞尔段串联同情境节点，既呈现神经元曲线的柔和流动，
+       * 又严格避免在唤醒度高低点处产生超出 [0, 1] 范围的过冲失真。
+       */
+      function buildSmoothBezierPath(points) {
+        if (points.length === 0) {
+          return "";
+        }
+        let d = "M " + points[0].x + " " + points[0].y;
+        for (let i = 0; i < points.length - 1; i++) {
+          const curr = points[i];
+          const next = points[i + 1];
+          const deltaX = (next.x - curr.x) * 0.44;
+          const cp1x = Number((curr.x + deltaX).toFixed(1));
+          const cp2x = Number((next.x - deltaX).toFixed(1));
+          d += " C " + cp1x + " " + curr.y + ", " + cp2x + " " + next.y + ", " + next.x + " " + next.y;
+        }
+        return d;
+      }
+
+      /**
+       * 为当前选中的记忆计算同情境、同线索的召回序列与画布关联虚线弧。
+       */
+      function buildSameCueRecallLinks(activeEpisode, positionedNodes) {
+        if (!activeEpisode) {
+          return { ranksById: new Map(), arcs: [] };
+        }
+
+        const peerNodes = positionedNodes
+          .filter(function (node) {
+            return (
+              node.episode.context === activeEpisode.context &&
+              node.episode.cue === activeEpisode.cue
+            );
+          })
+          .sort(function (a, b) {
+            if (b.episode.arousal !== a.episode.arousal) {
+              return b.episode.arousal - a.episode.arousal;
+            }
+            return a.episode.order - b.episode.order;
+          });
+
+        const ranksById = new Map();
+        peerNodes.forEach(function (node, index) {
+          ranksById.set(node.episode.id, index + 1);
+        });
+
+        const arcs = [];
+        for (let i = 0; i < peerNodes.length - 1; i++) {
+          const from = peerNodes[i];
+          const to = peerNodes[i + 1];
+          const midX = (from.x + to.x) / 2;
+          const midY = (from.y + to.y) / 2 - 22;
+          arcs.push({
+            path:
+              "M " +
+              from.x +
+              " " +
+              from.y +
+              " Q " +
+              midX.toFixed(1) +
+              " " +
+              midY.toFixed(1) +
+              " " +
+              to.x +
+              " " +
+              to.y
+          });
+        }
+
+        return { ranksById: ranksById, arcs: arcs };
+      }
+
+      function createSvgElement(tagName, attrs) {
+        const el = document.createElementNS(SVG_NS, tagName);
+        if (attrs) {
+          Object.keys(attrs).forEach(function (key) {
+            el.setAttribute(key, String(attrs[key]));
+          });
+        }
+        return el;
+      }
+
+      function getContextColorVar(contextName) {
+        return contextName === "故障调查" ? "var(--ctx-incident)" : "var(--ctx-weather)";
+      }
+
+      function getContextGlowVar(contextName) {
+        return contextName === "故障调查" ? "var(--ctx-incident-glow)" : "var(--ctx-weather-glow)";
+      }
+
+      function describeArousalLevel(arousal) {
+        if (arousal >= 0.75) {
+          return "高唤醒 · 同组优先浮现";
+        }
+        if (arousal >= 0.45) {
+          return "中唤醒 · 常规序列";
+        }
+        return "低唤醒 · 客观参考项";
+      }
+
+      /**
+       * 渲染顶部情境与线索筛选胶囊；动态反映每个选项当前对应的有来源记录数。
+       */
+      function renderFilterControls() {
+        const allSourced = recallEpisodes(appState.episodes, ALL_CONTEXT, ALL_CUE);
+        const contextOptions = [ALL_CONTEXT].concat(CONTEXT_ORDER);
+
+        /* 清空原有按钮，保留左侧文字标签 */
+        while (dom.contextFilterGroup.children.length > 1) {
+          dom.contextFilterGroup.removeChild(dom.contextFilterGroup.lastChild);
+        }
+
+        contextOptions.forEach(function (contextName) {
+          const count = recallEpisodes(appState.episodes, contextName, ALL_CUE).length;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "filter-pill";
+          btn.dataset.context = contextName;
+          btn.setAttribute("aria-pressed", String(appState.contextFilter === contextName));
+
+          if (contextName !== ALL_CONTEXT) {
+            const dot = document.createElement("span");
+            dot.className =
+              "pill-dot" + (contextName === "故障调查" ? " pill-dot--incident" : "");
+            dot.style.background = getContextColorVar(contextName);
+            btn.appendChild(dot);
+          }
+
+          btn.appendChild(document.createTextNode(contextName + " "));
+          const countEl = document.createElement("span");
+          countEl.className = "pill-count";
+          countEl.textContent = String(count);
+          btn.appendChild(countEl);
+
+          btn.addEventListener("click", function () {
+            applyContextFilter(contextName);
+          });
+          dom.contextFilterGroup.appendChild(btn);
+        });
+
+        /* 根据当前情境列出可用线索，避免展示注定为空的无关组合 */
+        const contextPool = recallEpisodes(appState.episodes, appState.contextFilter, ALL_CUE);
+        const cues = [ALL_CUE];
+        contextPool.forEach(function (episode) {
+          if (cues.indexOf(episode.cue) === -1) {
+            cues.push(episode.cue);
+          }
+        });
+
+        if (cues.indexOf(appState.cueFilter) === -1) {
+          appState.cueFilter = ALL_CUE;
+        }
+
+        while (dom.cueFilterGroup.children.length > 1) {
+          dom.cueFilterGroup.removeChild(dom.cueFilterGroup.lastChild);
+        }
+
+        cues.forEach(function (cueName) {
+          const count = recallEpisodes(appState.episodes, appState.contextFilter, cueName).length;
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "filter-pill";
+          btn.dataset.cue = cueName;
+          btn.setAttribute("aria-pressed", String(appState.cueFilter === cueName));
+          btn.appendChild(document.createTextNode(cueName + " "));
+
+          const countEl = document.createElement("span");
+          countEl.className = "pill-count";
+          countEl.textContent = String(count);
+          btn.appendChild(countEl);
+
+          btn.addEventListener("click", function () {
+            applyCueFilter(cueName);
+          });
+          dom.cueFilterGroup.appendChild(btn);
+        });
+
+        /* 更新被拦截无来源记录计数与抽屉内容 */
+        const excluded = collectExcludedEpisodes(
+          appState.episodes,
+          appState.contextFilter,
+          appState.cueFilter
+        );
+        dom.excludedCountText.textContent = String(excluded.length);
+        dom.toggleExcludedBtn.setAttribute("aria-expanded", String(appState.showExcludedDrawer));
+        dom.toggleExcludedBtn.setAttribute("aria-pressed", String(appState.showExcludedDrawer));
+        dom.excludedDrawer.hidden = !appState.showExcludedDrawer;
+
+        dom.excludedList.innerHTML = "";
+        if (excluded.length === 0) {
+          const emptyLi = document.createElement("li");
+          emptyLi.className = "excluded-card";
+          emptyLi.textContent = "当前筛选条件下没有缺少来源的示例记录。";
+          dom.excludedList.appendChild(emptyLi);
+        } else {
+          excluded.forEach(function (episode) {
+            const li = document.createElement("li");
+            li.className = "excluded-card";
+
+            const meta = document.createElement("div");
+            meta.className = "excluded-card__meta";
+            meta.textContent =
+              "[" +
+              episode.id +
+              "] " +
+              episode.context +
+              " · 线索「" +
+              episode.cue +
+              "」· 唤醒度 " +
+              episode.arousal.toFixed(2) +
+              " · 来源为空";
+
+            const summary = document.createElement("p");
+            summary.className = "excluded-card__summary";
+            summary.textContent = "「" + episode.summary + "」—— " + episode.boundaryNote;
+
+            li.appendChild(meta);
+            li.appendChild(summary);
+            dom.excludedList.appendChild(li);
+          });
+        }
+
+        const isDefaultView =
+          appState.contextFilter === ALL_CONTEXT &&
+          appState.cueFilter === ALL_CUE &&
+          appState.zoom === 1 &&
+          appState.panX === 0 &&
+          appState.panY === 0 &&
+          !appState.showExcludedDrawer;
+        dom.resetViewBtn.disabled = isDefaultView;
+
+        return { allSourced: allSourced };
+      }
+
+      /**
+       * 渲染 SVG 记忆神经元曲线画布、坐标系、同线索召回弧线及键盘可选节点。
+       * 返回当前画布中的定位节点列表，供键盘导航与详情同步使用。
+       */
+      function renderMemoryNeuronCanvas(focusSelectedNode) {
+        const allSourced = recallEpisodes(appState.episodes, ALL_CONTEXT, ALL_CUE);
+        const visibleEpisodes = recallEpisodes(
+          appState.episodes,
+          appState.contextFilter,
+          appState.cueFilter
+        );
+
+        /* 当筛选变化导致原选中节点不在当前列表时，自动切至当前唤醒度最高的首选节点 */
+        const hasSelected = visibleEpisodes.some(function (ep) {
+          return ep.id === appState.selectedEpisodeId;
+        });
+        if (!hasSelected) {
+          appState.selectedEpisodeId = visibleEpisodes.length > 0 ? visibleEpisodes[0].id : null;
+        }
+
+        const activeEpisode =
+          visibleEpisodes.find(function (ep) {
+            return ep.id === appState.selectedEpisodeId;
+          }) || null;
+
+        if (visibleEpisodes.length === 0) {
+          dom.neuronCanvas.innerHTML = "";
+          dom.canvasEmpty.hidden = false;
+          dom.stageStatusText.textContent = "当前筛选下有 0 个可召回节点。";
+          renderEpisodeSourceInspector(null);
+          return [];
+        }
+
+        dom.canvasEmpty.hidden = true;
+        const layout = buildNeuronCurveLayout(visibleEpisodes, allSourced);
+        const recallLinks = buildSameCueRecallLinks(activeEpisode, layout.nodes);
+
+        dom.stageStatusText.textContent =
+          "当前显示 " +
+          layout.nodes.length +
+          " 个有来源记忆点（" +
+          appState.contextFilter +
+          " · " +
+          appState.cueFilter +
+          "）";
+
+        const svg = dom.neuronCanvas;
+        svg.innerHTML = "";
+
+        const scene = createSvgElement("g", { class: "svg-scene", id: "svgScene" });
+        scene.style.transform =
+          "translate(" +
+          appState.panX.toFixed(1) +
+          "px, " +
+          appState.panY.toFixed(1) +
+          "px) scale(" +
+          appState.zoom.toFixed(2) +
+          ")";
+
+        /* 1. 网格线与坐标轴 */
+        const axisGroup = createSvgElement("g", { "aria-hidden": "true" });
+        const plotLeft = VIEWPORT.padLeft;
+        const plotRight = VIEWPORT.width - VIEWPORT.padRight;
+        const plotTop = VIEWPORT.padTop;
+        const plotBottom = VIEWPORT.height - VIEWPORT.padBottom;
+
+        layout.arousalTicks.forEach(function (tick) {
+          axisGroup.appendChild(
+            createSvgElement("line", {
+              class: "axis-grid",
+              x1: plotLeft,
+              y1: tick.y,
+              x2: plotRight,
+              y2: tick.y
+            })
+          );
+          const text = createSvgElement("text", {
+            class: "axis-tick-text",
+            x: plotLeft - 10,
+            y: tick.y + 4,
+            "text-anchor": "end"
+          });
+          text.textContent = tick.label;
+          axisGroup.appendChild(text);
+        });
+
+        layout.monthTicks.forEach(function (tick) {
+          axisGroup.appendChild(
+            createSvgElement("line", {
+              class: "axis-grid",
+              x1: tick.x,
+              y1: plotTop,
+              x2: tick.x,
+              y2: plotBottom
+            })
+          );
+          const text = createSvgElement("text", {
+            class: "axis-tick-text",
+            x: tick.x,
+            y: plotBottom + 19,
+            "text-anchor": "middle"
+          });
+          text.textContent = tick.label;
+          axisGroup.appendChild(text);
+        });
+
+        axisGroup.appendChild(
+          createSvgElement("line", {
+            class: "axis-line",
+            x1: plotLeft,
+            y1: plotTop,
+            x2: plotLeft,
+            y2: plotBottom
+          })
+        );
+        axisGroup.appendChild(
+          createSvgElement("line", {
+            class: "axis-line",
+            x1: plotLeft,
+            y1: plotBottom,
+            x2: plotRight,
+            y2: plotBottom
+          })
+        );
+
+        const yCaption = createSvgElement("text", {
+          class: "axis-caption",
+          x: plotLeft,
+          y: 22,
+          "text-anchor": "start"
+        });
+        yCaption.textContent = "纵轴：录入唤醒度（0.00–1.00）";
+        axisGroup.appendChild(yCaption);
+
+        const xCaption = createSvgElement("text", {
+          class: "axis-caption",
+          x: plotRight,
+          y: VIEWPORT.height - 12,
+          "text-anchor": "end"
+        });
+        xCaption.textContent = "横轴：来源记录日期（先后顺序）";
+        axisGroup.appendChild(xCaption);
+
+        scene.appendChild(axisGroup);
+
+        /* 2. 情境神经元轨迹曲线 */
+        const curvesLayer = createSvgElement("g", { "aria-hidden": "true" });
+        layout.curves.forEach(function (curve) {
+          const isOtherContext =
+            activeEpisode &&
+            appState.contextFilter === ALL_CONTEXT &&
+            curve.context !== activeEpisode.context;
+          const group = createSvgElement("g", {
+            class: "curve-group" + (isOtherContext ? " is-dimmed" : "")
+          });
+          const color = getContextColorVar(curve.context);
+
+          group.appendChild(
+            createSvgElement("path", {
+              class: "curve-glow",
+              d: curve.path,
+              stroke: color
+            })
+          );
+          group.appendChild(
+            createSvgElement("path", {
+              class: "curve-line",
+              d: curve.path,
+              stroke: color
+            })
+          );
+          curvesLayer.appendChild(group);
+        });
+        scene.appendChild(curvesLayer);
+
+        /* 3. 同情境同线索召回虚线弧（按唤醒度由高到低连接） */
+        const arcsLayer = createSvgElement("g", { "aria-hidden": "true" });
+        recallLinks.arcs.forEach(function (arc) {
+          arcsLayer.appendChild(
+            createSvgElement("path", {
+              class: "recall-arc",
+              d: arc.path
+            })
+          );
+        });
+        scene.appendChild(arcsLayer);
+
+        /* 4. 可键盘聚焦的记忆神经元节点 */
+        const nodesLayer = createSvgElement("g");
+        let selectedNodeElement = null;
+
+        layout.nodes.forEach(function (node) {
+          const ep = node.episode;
+          const isSelected = activeEpisode && ep.id === activeEpisode.id;
+          const rank = recallLinks.ranksById.get(ep.id);
+          const isDimmed =
+            activeEpisode &&
+            appState.contextFilter === ALL_CONTEXT &&
+            ep.context !== activeEpisode.context;
+          const color = getContextColorVar(ep.context);
+          const glow = getContextGlowVar(ep.context);
+
+          const nodeGroup = createSvgElement("g", {
+            class:
+              "neuron-node" +
+              (isSelected ? " is-selected" : "") +
+              (isDimmed ? " is-dimmed" : ""),
+            transform: "translate(" + node.x + ", " + node.y + ")",
+            role: "option",
+            tabindex: "0",
+            "data-episode-id": ep.id,
+            "aria-selected": String(Boolean(isSelected)),
+            "aria-label":
+              ep.context +
+              "，线索" +
+              ep.cue +
+              "，唤醒度 " +
+              ep.arousal.toFixed(2) +
+              "，来源 " +
+              ep.source +
+              (rank ? "，同线索召回第 " + rank + " 位" : "")
+          });
+
+          /* 扩大点击与触控命中区，小唤醒度节点也容易点中 */
+          nodeGroup.appendChild(
+            createSvgElement("circle", {
+              class: "node-hit-area",
+              r: 22
+            })
+          );
+
+          const visual = createSvgElement("g", { class: "node-visual" });
+
+          visual.appendChild(
+            createSvgElement("circle", {
+              class: "node-halo",
+              r: (node.radius + 9).toFixed(1),
+              fill: glow
+            })
+          );
+
+          visual.appendChild(
+            createSvgElement("circle", {
+              class: "node-focus-ring",
+              r: (node.radius + 6.5).toFixed(1)
+            })
+          );
+
+          visual.appendChild(
+            createSvgElement("circle", {
+              class: "node-outer",
+              r: node.radius,
+              stroke: color
+            })
+          );
+
+          /* 情境形状编码：天气闲聊用实心圆核，故障调查用旋转菱形核 */
+          if (ep.context === "故障调查") {
+            const innerSize = Math.max(4.6, node.radius * 0.72);
+            visual.appendChild(
+              createSvgElement("rect", {
+                x: (-innerSize / 2).toFixed(1),
+                y: (-innerSize / 2).toFixed(1),
+                width: innerSize.toFixed(1),
+                height: innerSize.toFixed(1),
+                rx: "1.2",
+                transform: "rotate(45)",
+                fill: color
+              })
+            );
+          } else {
+            visual.appendChild(
+              createSvgElement("circle", {
+                r: Math.max(3.2, node.radius * 0.5).toFixed(1),
+                fill: color
+              })
+            );
+          }
+
+          nodeGroup.appendChild(visual);
+
+          /* 若与当前节点同情境同线索，将召回位次徽章放在标签的另一侧，避免遮挡 */
+          const placement = node.labelPlacement;
+          if (rank) {
+            const badgeX = Number((node.radius + 11).toFixed(1));
+            const badgeY = Number(
+              (placement.dy < 0 ? node.radius + 7 : -node.radius - 7).toFixed(1)
+            );
+            nodeGroup.appendChild(
+              createSvgElement("rect", {
+                class: "rank-badge-bg",
+                x: badgeX - 11,
+                y: badgeY - 8,
+                width: 22,
+                height: 15,
+                rx: 7.5
+              })
+            );
+            const badgeText = createSvgElement("text", {
+              class: "rank-badge-text",
+              x: badgeX,
+              y: badgeY + 3,
+              "text-anchor": "middle"
+            });
+            badgeText.textContent = "#" + rank;
+            nodeGroup.appendChild(badgeText);
+          }
+
+          /* 精简节点标签：显示线索与唤醒度，选中态加粗边框 */
+          const labelText = ep.cue + " · " + ep.arousal.toFixed(2);
+          const boxWidth = estimateLabelWidth(labelText);
+          let boxX = placement.dx - boxWidth / 2;
+          if (placement.anchor === "end") {
+            boxX = placement.dx - boxWidth;
+          }
+
+          const labelGroup = createSvgElement("g", { "aria-hidden": "true" });
+          labelGroup.appendChild(
+            createSvgElement("rect", {
+              class: "node-label-bg",
+              x: boxX.toFixed(1),
+              y: (placement.dy - 12).toFixed(1),
+              width: boxWidth.toFixed(1),
+              height: 20,
+              rx: 6
+            })
+          );
+
+          const labelEl = createSvgElement("text", {
+            class: "node-label-title",
+            x: (boxX + boxWidth / 2).toFixed(1),
+            y: (placement.dy + 2).toFixed(1),
+            "text-anchor": "middle"
+          });
+          labelEl.textContent = labelText;
+          labelGroup.appendChild(labelEl);
+          nodeGroup.appendChild(labelGroup);
+
+          nodeGroup.addEventListener("click", function () {
+            selectEpisodeNode(ep.id, { focusCanvasNode: true, announce: true });
+          });
+
+          nodeGroup.addEventListener("keydown", function (event) {
+            moveNodeFocusByKeyboard(event, layout.nodes, ep.id);
+          });
+
+          if (isSelected) {
+            selectedNodeElement = nodeGroup;
+          }
+
+          nodesLayer.appendChild(nodeGroup);
+        });
+
+        scene.appendChild(nodesLayer);
+        svg.appendChild(scene);
+
+        renderEpisodeSourceInspector(activeEpisode);
+
+        if (focusSelectedNode && selectedNodeElement) {
+          selectedNodeElement.focus({ preventScroll: true });
+        }
+
+        return layout.nodes;
+      }
+
+      /**
+       * 渲染右侧来源与召回详情面板，明确展示原话、来源路径、类别、边界提示及同线索排序。
+       */
+      function renderEpisodeSourceInspector(episode) {
+        dom.inspectorBadges.innerHTML = "";
+        dom.sourceDetailGrid.innerHTML = "";
+        dom.sameCueRecallList.innerHTML = "";
+
+        if (!episode) {
+          dom.episodeSummaryText.textContent = "当前筛选条件下没有可展示的记忆节点。";
+          dom.arousalLevelText.textContent = "—";
+          dom.boundaryNoteBox.textContent = "请切换情境或取消线索筛选后继续查看。";
+          animateArousalReadout(0, "var(--accent-primary)");
+          return;
+        }
+
+        const contextClass =
+          episode.context === "故障调查" ? "tag-chip--incident" : "tag-chip--weather";
+
+        const badgeSpecs = [
+          { text: episode.id, className: "tag-chip tag-chip--id" },
+          { text: episode.context, className: "tag-chip " + contextClass },
+          { text: "线索：" + episode.cue, className: "tag-chip" }
+        ];
+
+        badgeSpecs.forEach(function (spec) {
+          const span = document.createElement("span");
+          span.className = spec.className;
+          span.textContent = spec.text;
+          dom.inspectorBadges.appendChild(span);
+        });
+
+        /* 重新触发轻量入场动效，保持切换反馈明确但不闪烁 */
+        dom.episodeQuoteCard.style.borderLeftColor = getContextColorVar(episode.context);
+        dom.episodeSummaryText.textContent = "「" + episode.summary + "」";
+
+        dom.arousalLevelText.textContent = describeArousalLevel(episode.arousal);
+        animateArousalReadout(episode.arousal, getContextColorVar(episode.context));
+
+        const sourceFields = [
+          { label: "来源路径", value: episode.source, wide: true, mono: true },
+          { label: "来源类别", value: episode.sourceKind },
+          { label: "记录日期", value: episode.recordedAt, mono: true },
+          { label: "来源状态", value: "来源完整 · 允许召回" },
+          { label: "数据性质", value: "虚构教学示例" }
+        ];
+
+        sourceFields.forEach(function (field) {
+          const wrap = document.createElement("div");
+          wrap.className = "source-field" + (field.wide ? " source-field--wide" : "");
+          const dt = document.createElement("dt");
+          dt.textContent = field.label;
+          const dd = document.createElement("dd");
+          if (field.mono) {
+            dd.className = "source-path";
+          }
+          dd.textContent = field.value;
+          wrap.appendChild(dt);
+          wrap.appendChild(dd);
+          dom.sourceDetailGrid.appendChild(wrap);
+        });
+
+        dom.boundaryNoteBox.innerHTML = "";
+        const noteLabel = document.createElement("strong");
+        noteLabel.textContent = "解读边界：";
+        dom.boundaryNoteBox.appendChild(noteLabel);
+        dom.boundaryNoteBox.appendChild(document.createTextNode(episode.boundaryNote));
+
+        /* 同情境同线索召回序列：直接调用领域函数 recallEpisodes，保证与规则完全一致 */
+        const peerHits = recallEpisodes(appState.episodes, episode.context, episode.cue);
+        dom.recallGroupHeading.textContent =
+          "同组召回序列（" + episode.context + " · " + episode.cue + "，共 " + peerHits.length + " 条）";
+
+        peerHits.forEach(function (peer, idx) {
+          const li = document.createElement("li");
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "recall-item" + (peer.id === episode.id ? " is-current" : "");
+          btn.setAttribute("aria-current", peer.id === episode.id ? "true" : "false");
+
+          const rankEl = document.createElement("span");
+          rankEl.className = "recall-rank";
+          rankEl.textContent = "#" + (idx + 1);
+
+          const mainEl = document.createElement("span");
+          mainEl.className = "recall-main";
+
+          const summaryEl = document.createElement("span");
+          summaryEl.className = "recall-summary";
+          summaryEl.textContent = peer.summary;
+
+          const sourceEl = document.createElement("span");
+          sourceEl.className = "recall-source";
+          sourceEl.textContent = peer.source;
+
+          mainEl.appendChild(summaryEl);
+          mainEl.appendChild(sourceEl);
+
+          const scoreEl = document.createElement("span");
+          scoreEl.className = "recall-score";
+          scoreEl.textContent = peer.arousal.toFixed(2);
+
+          btn.appendChild(rankEl);
+          btn.appendChild(mainEl);
+          btn.appendChild(scoreEl);
+
+          btn.addEventListener("click", function () {
+            selectEpisodeNode(peer.id, { focusCanvasNode: true, announce: true });
+          });
+
+          li.appendChild(btn);
+          dom.sameCueRecallList.appendChild(li);
+        });
+      }
+
+      /**
+       * 可随时打断的唤醒度数值与进度条过渡：从当前帧值自然衔接至目标值。
+       * 当系统开启减少动态效果时，直接更新为目标值。
+       */
+      function animateArousalReadout(targetValue, accentColor) {
+        if (appState.arousalAnimFrame !== null) {
+          cancelAnimationFrame(appState.arousalAnimFrame);
+          appState.arousalAnimFrame = null;
+        }
+
+        const pct = Math.round(targetValue * 100);
+        dom.arousalMeterFill.style.width = pct + "%";
+        dom.arousalMeterFill.style.backgroundColor = accentColor;
+        dom.arousalProgressBar.setAttribute("aria-valuenow", String(pct));
+
+        const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (prefersReduced) {
+          appState.renderedArousal = targetValue;
+          dom.arousalNumber.textContent = targetValue.toFixed(2);
+          return;
+        }
+
+        const startValue = appState.renderedArousal;
+        const delta = targetValue - startValue;
+        const duration = 220;
+        const startTime = performance.now();
+
+        function step(now) {
+          const progress = Math.min(1, (now - startTime) / duration);
+          const eased = 1 - Math.pow(1 - progress, 3);
+          const current = startValue + delta * eased;
+          appState.renderedArousal = current;
+          dom.arousalNumber.textContent = current.toFixed(2);
+
+          if (progress < 1) {
+            appState.arousalAnimFrame = requestAnimationFrame(step);
+          } else {
+            appState.renderedArousal = targetValue;
+            dom.arousalNumber.textContent = targetValue.toFixed(2);
+            appState.arousalAnimFrame = null;
+          }
+        }
+
+        appState.arousalAnimFrame = requestAnimationFrame(step);
+      }
+
+      /**
+       * 选中指定记忆节点并同步画布、详情面板与无障碍读屏播报。
+       */
+      function selectEpisodeNode(episodeId, options) {
+        const opts = options || {};
+        appState.selectedEpisodeId = episodeId;
+        renderMemoryNeuronCanvas(Boolean(opts.focusCanvasNode));
+
+        if (opts.announce) {
+          const episode = appState.episodes.find(function (item) {
+            return item.id === episodeId;
+          });
+          if (episode) {
+            announceStatus(
+              "已选中 " +
+                episode.context +
+                "，线索" +
+                episode.cue +
+                "，唤醒度 " +
+                episode.arousal.toFixed(2) +
+                "，来源 " +
+                episode.source
+            );
+          }
+        }
+      }
+
+      /**
+       * 处理记忆节点的键盘导航：
+       * 左右方向键按时间先后切换，上下方向键按唤醒度升降切换，
+       * Home／End 跳到首尾节点，Enter／Space 选中并播报来源详情。
+       */
+      function moveNodeFocusByKeyboard(event, positionedNodes, currentId) {
+        if (!positionedNodes.length) {
+          return;
+        }
+
+        const key = event.key;
+        if (key === "ArrowRight" || key === "ArrowLeft") {
+          event.preventDefault();
+          const currentIndex = positionedNodes.findIndex(function (node) {
+            return node.episode.id === currentId;
+          });
+          const offset = key === "ArrowRight" ? 1 : -1;
+          const nextIndex = (currentIndex + offset + positionedNodes.length) % positionedNodes.length;
+          selectEpisodeNode(positionedNodes[nextIndex].episode.id, {
+            focusCanvasNode: true,
+            announce: true
+          });
+          return;
+        }
+
+        if (key === "ArrowUp" || key === "ArrowDown") {
+          event.preventDefault();
+          const byArousal = positionedNodes.slice().sort(function (a, b) {
+            if (a.episode.arousal !== b.episode.arousal) {
+              return a.episode.arousal - b.episode.arousal;
+            }
+            return a.episode.order - b.episode.order;
+          });
+          const currentIndex = byArousal.findIndex(function (node) {
+            return node.episode.id === currentId;
+          });
+          const offset = key === "ArrowUp" ? 1 : -1;
+          const nextIndex = (currentIndex + offset + byArousal.length) % byArousal.length;
+          selectEpisodeNode(byArousal[nextIndex].episode.id, {
+            focusCanvasNode: true,
+            announce: true
+          });
+          return;
+        }
+
+        if (key === "Home" || key === "End") {
+          event.preventDefault();
+          const targetNode =
+            key === "Home" ? positionedNodes[0] : positionedNodes[positionedNodes.length - 1];
+          selectEpisodeNode(targetNode.episode.id, {
+            focusCanvasNode: true,
+            announce: true
+          });
+          return;
+        }
+
+        if (key === "Enter" || key === " ") {
+          event.preventDefault();
+          selectEpisodeNode(currentId, { focusCanvasNode: true, announce: true });
+        }
+      }
+
+      /**
+       * 切换情境筛选；重复按下当前已选的单一情境时，撤销筛选并回到「全部情境」。
+       */
+      function applyContextFilter(contextName) {
+        if (contextName !== ALL_CONTEXT && appState.contextFilter === contextName) {
+          appState.contextFilter = ALL_CONTEXT;
+        } else {
+          appState.contextFilter = contextName;
+        }
+        appState.cueFilter = ALL_CUE;
+        renderFilterControls();
+        renderMemoryNeuronCanvas(false);
+        announceStatus("已切换情境筛选：" + appState.contextFilter);
+      }
+
+      /**
+       * 切换线索筛选；重复按下当前已选线索时撤销，恢复为「全部线索」。
+       */
+      function applyCueFilter(cueName) {
+        if (cueName !== ALL_CUE && appState.cueFilter === cueName) {
+          appState.cueFilter = ALL_CUE;
+        } else {
+          appState.cueFilter = cueName;
+        }
+        renderFilterControls();
+        renderMemoryNeuronCanvas(false);
+        announceStatus("已切换线索筛选：" + appState.cueFilter);
+      }
+
+      /**
+       * 调整画布缩放倍率，并在缩放回到 100% 以下时自动复位平移偏移。
+       */
+      function applyCanvasZoom(nextZoom) {
+        const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number(nextZoom.toFixed(2))));
+        appState.zoom = clamped;
+        if (clamped <= 1) {
+          appState.panX = 0;
+          appState.panY = 0;
+        }
+        syncCanvasTransform();
+        renderFilterControls();
+      }
+
+      function syncCanvasTransform() {
+        const scene = document.getElementById("svgScene");
+        if (scene) {
+          scene.style.transform =
+            "translate(" +
+            appState.panX.toFixed(1) +
+            "px, " +
+            appState.panY.toFixed(1) +
+            "px) scale(" +
+            appState.zoom.toFixed(2) +
+            ")";
+        }
+        dom.zoomReadout.textContent = Math.round(appState.zoom * 100) + "%";
+        dom.canvasViewport.classList.toggle("is-pannable", appState.zoom > 1);
+      }
+
+      /**
+       * 放大画布后支持指针跟手拖动平移，避免误触记忆节点本身。
+       */
+      function bindCanvasPanInteraction() {
+        let dragging = false;
+        let pointerId = null;
+        let startX = 0;
+        let startY = 0;
+        let originPanX = 0;
+        let originPanY = 0;
+
+        dom.canvasViewport.addEventListener("pointerdown", function (event) {
+          if (appState.zoom <= 1 || event.button !== 0) {
+            return;
+          }
+          if (event.target.closest && event.target.closest(".neuron-node")) {
+            return;
+          }
+          dragging = true;
+          pointerId = event.pointerId;
+          startX = event.clientX;
+          startY = event.clientY;
+          originPanX = appState.panX;
+          originPanY = appState.panY;
+          dom.canvasViewport.classList.add("is-dragging");
+          dom.canvasViewport.setPointerCapture(pointerId);
+        });
+
+        dom.canvasViewport.addEventListener("pointermove", function (event) {
+          if (!dragging || event.pointerId !== pointerId) {
+            return;
+          }
+          const maxShift = (appState.zoom - 1) * 260;
+          const nextX = originPanX + (event.clientX - startX);
+          const nextY = originPanY + (event.clientY - startY);
+          appState.panX = Math.max(-maxShift, Math.min(maxShift, nextX));
+          appState.panY = Math.max(-maxShift * 0.65, Math.min(maxShift * 0.65, nextY));
+          syncCanvasTransform();
+        });
+
+        function endDrag() {
+          if (!dragging) {
+            return;
+          }
+          dragging = false;
+          pointerId = null;
+          dom.canvasViewport.classList.remove("is-dragging");
+        }
+
+        dom.canvasViewport.addEventListener("pointerup", endDrag);
+        dom.canvasViewport.addEventListener("pointercancel", endDrag);
+      }
+
+      /**
+       * 绑定全局快捷键：1／2／3 快速切换情境，Esc 一键撤销筛选与抽屉。
+       */
+      function bindGlobalShortcuts() {
+        document.addEventListener("keydown", function (event) {
+          if (event.metaKey || event.ctrlKey || event.altKey) {
+            return;
+          }
+          const tag = event.target && event.target.tagName ? event.target.tagName.toLowerCase() : "";
+          if (tag === "input" || tag === "textarea") {
+            return;
+          }
+
+          if (event.key === "1") {
+            applyContextFilter(ALL_CONTEXT);
+          } else if (event.key === "2") {
+            applyContextFilter("天气闲聊");
+          } else if (event.key === "3") {
+            applyContextFilter("故障调查");
+          } else if (event.key === "Escape") {
+            resetPrototypeView();
+          }
+        });
+      }
+
+      function resetPrototypeView() {
+        appState.contextFilter = ALL_CONTEXT;
+        appState.cueFilter = ALL_CUE;
+        appState.showExcludedDrawer = false;
+        appState.zoom = 1;
+        appState.panX = 0;
+        appState.panY = 0;
+        renderFilterControls();
+        renderMemoryNeuronCanvas(false);
+        syncCanvasTransform();
+        announceStatus("已重置情境筛选与画布视图。");
+      }
+
+      /**
+       * 深浅色切换：首次切换按当前系统外观取反，随后在深色与浅色之间即时切换。
+       */
+      function updateThemeToggleButton() {
+        const currentTheme = document.documentElement.getAttribute("data-theme");
+        const isDark =
+          currentTheme === "dark" ||
+          (!currentTheme && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        dom.themeToggleBtn.textContent = isDark ? "切换浅色" : "切换深色";
+        dom.themeToggleBtn.setAttribute("aria-pressed", String(isDark));
+      }
+
+      function toggleDisplayTheme() {
+        const currentTheme = document.documentElement.getAttribute("data-theme");
+        const isDark =
+          currentTheme === "dark" ||
+          (!currentTheme && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.setAttribute("data-theme", isDark ? "light" : "dark");
+        updateThemeToggleButton();
+      }
+
+      function announceStatus(message) {
+        dom.liveAnnouncer.textContent = "";
+        window.setTimeout(function () {
+          dom.liveAnnouncer.textContent = message;
+        }, 20);
+      }
+
+      /**
+       * 初始化交互原型：绑定按钮事件、缩放平移与键盘快捷键，并绘制初始记忆曲线。
+       */
+      function initializeMemoryPrototype() {
+        dom.toggleExcludedBtn.addEventListener("click", function () {
+          appState.showExcludedDrawer = !appState.showExcludedDrawer;
+          renderFilterControls();
+        });
+
+        dom.zoomInBtn.addEventListener("click", function () {
+          applyCanvasZoom(appState.zoom + ZOOM_STEP);
+        });
+
+        dom.zoomOutBtn.addEventListener("click", function () {
+          applyCanvasZoom(appState.zoom - ZOOM_STEP);
+        });
+
+        dom.zoomFitBtn.addEventListener("click", function () {
+          applyCanvasZoom(1);
+        });
+
+        dom.resetViewBtn.addEventListener("click", resetPrototypeView);
+        dom.themeToggleBtn.addEventListener("click", toggleDisplayTheme);
+
+        window
+          .matchMedia("(prefers-color-scheme: dark)")
+          .addEventListener("change", updateThemeToggleButton);
+
+        bindCanvasPanInteraction();
+        bindGlobalShortcuts();
+        updateThemeToggleButton();
+
+        renderFilterControls();
+        renderMemoryNeuronCanvas(false);
+        syncCanvasTransform();
+      }
+
+      initializeMemoryPrototype();
+    })();
+  </script>
+</body>
+</html>
